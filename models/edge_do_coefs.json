@@ -1,0 +1,24 @@
+{
+  "features": [
+    "temp_c",
+    "ph",
+    "ec_us_cm",
+    "turbidity_fnu",
+    "hour_sin",
+    "hour_cos"
+  ],
+  "intercept": -17.166209466660057,
+  "coefficients": {
+    "temp_c": -0.34760452162157673,
+    "ph": 4.756854709822042,
+    "ec_us_cm": -0.00650472174676617,
+    "turbidity_fnu": 0.00040373139263879013,
+    "hour_sin": -0.392231120412141,
+    "hour_cos": 0.584653952182531
+  },
+  "test_metrics": {
+    "rmse": 1.1638,
+    "mae": 0.9423,
+    "r2": 0.4998
+  }
+}

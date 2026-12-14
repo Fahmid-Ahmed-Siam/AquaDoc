@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AquaDoc — AI + IoUT Smart Fish Pond Monitor</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>AquaDoc</h1>
+        <span class="sub">AI &amp; IoUT Smart Pond Monitor</span>
+      </div>
+    </div>
+
+    <div class="status-group">
+      <span id="fb-pill" class="pill pill-muted">Firebase: Checking...</span>
+      <span id="tg-pill" class="pill pill-muted">Telegram: Checking...</span>
+      <button id="btn-tg-test" class="btn btn-sm">Test Telegram Alert</button>
+      <a href="/api/export_csv" class="btn btn-sm btn-outline">Export CSV</a>
+    </div>
+  </header>
+
+  <nav class="controls-bar">
+    <div class="tabs">
+      <button class="tab active" data-tab="live">Live Pond Monitor</button>
+      <button class="tab" data-tab="manual">Manual / What-If Input</button>
+      <button class="tab" data-tab="research">AI Models &amp; Federated Learning</button>
+    </div>
+
+    <div class="pond-config">
+      <label>Fish Species:
+        <select id="species-select"></select>
+      </label>
+      <label title="Ultrasonic HC-SR04 mounting height above pond bed">Mount Height (cm):
+        <input id="height-input" type="number" min="30" max="400" step="5" value="120" />
+      </label>
+      <button id="btn-save-settings" class="btn btn-sm">Save</button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: LIVE POND MONITOR -->
+    <section id="tab-live" class="tab-panel active">
+      <div class="sim-bar">
+        <span class="sim-title">Hardware / ESP32 Simulator (Pushes via Firebase):</span>
+        <button class="btn btn-sim ok" onclick="triggerSim('normal')">Normal</button>
+        <button class="btn btn-sim warn" onclick="triggerSim('stress')">Stress</button>
+        <button class="btn btn-sim danger" onclick="triggerSim('high_risk')">High Risk Crisis</button>
+        <button class="btn btn-sim warn" onclick="triggerSim('early_warning')">Early-Warning Drop</button>
+        <button class="btn btn-sim muted" onclick="triggerSim('sensor_fault')">Sensor Fault (-127°C)</button>
+        <span id="last-updated" class="muted-text">Waiting for stream...</span>
+      </div>
+
+      <!-- KPI ROW -->
+      <div class="kpi-grid">
+        <div class="card kpi">
+          <div class="kpi-label">Virtual Dissolved Oxygen</div>
+          <div id="kpi-vdo" class="kpi-value">-- mg/L</div>
+          <div id="kpi-vdo-sub" class="kpi-sub">Model: --</div>
+        </div>
+        <div class="card kpi">
+          <div class="kpi-label">2-Hour Forecast DO</div>
+          <div id="kpi-ew" class="kpi-value">-- mg/L</div>
+          <div id="kpi-ew-sub" class="kpi-sub">Early Warning: --</div>
+        </div>
+        <div class="card kpi">
+          <div class="kpi-label">Pond Risk Status</div>
+          <div id="kpi-risk" class="kpi-badge">--</div>
+          <div id="kpi-risk-sub" class="kpi-sub">Hybrid ML + Species Rules</div>
+        </div>
+        <div class="card kpi">
+          <div class="kpi-label">Sensor Health Check</div>
+          <div id="kpi-fault" class="kpi-value">OK</div>
+          <div id="kpi-fault-sub" class="kpi-sub">All active probes valid</div>
+        </div>
+      </div>
+
+      <!-- 6 HARDWARE SENSORS -->
+      <div class="sensor-grid">
+        <div class="card sensor">
+          <div class="s-name">Water Temp (DS18B20)</div>
+          <div id="s-temp" class="s-val">-- °C</div>
+        </div>
+        <div class="card sensor">
+          <div class="s-name">Acidity (PH-4502C)</div>
+          <div id="s-ph" class="s-val">--</div>
+        </div>
+        <div class="card sensor">
+          <div class="s-name">TDS / Conductivity</div>
+          <div id="s-tds" class="s-val">-- ppm</div>
+          <div id="s-ec" class="s-sub">-- µS/cm</div>
+        </div>
+        <div class="card sensor">
+          <div class="s-name">Turbidity (TSW-20M)</div>
+          <div id="s-ntu" class="s-val">-- NTU</div>
+        </div>
+        <div class="card sensor">
+          <div class="s-name">Water Depth (HC-SR04)</div>
+          <div id="s-depth" class="s-val">-- cm</div>
+          <div id="s-dist" class="s-sub">Dist: -- cm</div>
+        </div>
+        <div class="card sensor">
+          <div class="s-name">Light (BH1750)</div>
+          <div id="s-lux" class="s-val">-- lux</div>
+        </div>
+      </div>
+
+      <!-- ADVISORIES + CHARTS -->
+      <div class="split-row">
+        <div class="card advisory-card">
+          <h3>Diagnosis &amp; Farmer Advisories</h3>
+          <div class="adv-section">
+            <strong>Detected Causes:</strong>
+            <ul id="causes-list"><li>Waiting for data...</li></ul>
+          </div>
+          <div class="adv-section">
+            <strong>Recommended Actions:</strong>
+            <ul id="advisories-list"><li>--</li></ul>
+          </div>
+          <div id="faults-box" class="fault-box hidden">
+            <strong>Hardware Faults:</strong>
+            <ul id="faults-list"></ul>
+          </div>
+        </div>
+
+        <div class="card chart-card">
+          <h3>Virtual DO &amp; 2-Hour Forecast Trend</h3>
+          <canvas id="doChart"></canvas>
+        </div>
+      </div>
+
+      <div class="split-row">
+        <div class="card chart-card">
+          <h3>Temperature (°C) &amp; pH Trend</h3>
+          <canvas id="tpChart"></canvas>
+        </div>
+        <div class="card alerts-card">
+          <h3>Recent Alert History</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Time</th><th>Risk</th><th>VDO</th><th>Cause</th></tr>
+              </thead>
+              <tbody id="alerts-tbody">
+                <tr><td colspan="4">No alerts recorded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: MANUAL / WHAT-IF INPUT -->
+    <section id="tab-manual" class="tab-panel">
+      <div class="split-row">
+        <div class="card">
+          <h3>Manual Sensor Input (What-If Simulation)</h3>
+          <p class="muted-text">Test Virtual DO, Species Risk Rules, and Advisories without overwriting live ESP32 readings.</p>
+          <form id="manual-form" class="manual-grid">
+            <label>Temperature (°C)
+              <input type="number" step="0.1" id="m-temp" value="29.5" min="0" max="50" />
+            </label>
+            <label>pH
+              <input type="number" step="0.05" id="m-ph" value="7.4" min="0" max="14" />
+            </label>
+            <label>TDS (ppm)
+              <input type="number" step="10" id="m-tds" value="320" min="0" max="5000" />
+            </label>
+            <label>Turbidity (NTU)
+              <input type="number" step="1" id="m-ntu" value="25" min="0" max="3000" />
+            </label>
+            <label>Ultrasonic Dist (cm)
+              <input type="number" step="1" id="m-dist" value="25" min="-1" max="400" />
+            </label>
+            <label>Light Intensity (lux)
+              <input type="number" step="100" id="m-lux" value="18000" min="-1" max="120000" />
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="m-tg" />
+              Also push result to Telegram Bot
+            </label>
+            <button type="submit" class="btn">Run AquaDoc AI Prediction</button>
+          </form>
+        </div>
+
+        <div class="card" id="manual-result-card">
+          <h3>Manual Prediction Result</h3>
+          <div id="manual-result-body" class="muted-text">Submit sensor values on the left to preview Virtual DO, Risk Classification, and Farmer Actions.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: RESEARCH & FEDERATED LEARNING -->
+    <section id="tab-research" class="tab-panel">
+      <div class="split-row">
+        <div class="card">
+          <h3>AI Model Performance (Chronological Hold-Out)</h3>
+          <div id="model-metrics-table">Loading...</div>
+        </div>
+        <div class="card">
+          <h3>8-Pond Federated Learning Benchmark</h3>
+          <div id="fl-metrics-table">Loading...</div>
+        </div>
+      </div>
+
+      <div class="plots-grid">
+        <div class="card">
+          <h3>8-Client FL vs Local vs Centralized</h3>
+          <img src="/plots/fl_comparison.png" alt="Federated Learning Comparison" class="plot-img" />
+        </div>
+        <div class="card">
+          <h3>Virtual DO Estimation (5-Sensor Real Telemetry)</h3>
+          <img src="/plots/virtual_do_eval.png" alt="Virtual DO Evaluation" class="plot-img" />
+        </div>
+        <div class="card">
+          <h3>2-Hour Early-Warning Forecaster</h3>
+          <img src="/plots/early_warning_eval.png" alt="Early Warning Evaluation" class="plot-img" />
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
